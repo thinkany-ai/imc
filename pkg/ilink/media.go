@@ -35,6 +35,9 @@ func (c *Client) SendMedia(ctx context.Context, toUserID, contextToken string, d
 		return errors.New("ilink: empty attachment")
 	}
 	cdnType, itemType := classify(filename, contentType)
+	if itemType == ItemImage {
+		data, filename = shrinkImage(data, filename)
+	}
 	ctx, cancel := context.WithTimeout(ctx, mediaTimeout)
 	defer cancel()
 	up, err := c.upload(ctx, toUserID, data, cdnType)
