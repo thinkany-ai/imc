@@ -1,0 +1,22 @@
+{{define "content"}}
+<header class="page-head"><div><h1>应用</h1><p class="subtitle">每个应用对应一个接入 imc 的产品（或环境），拥有独立的 API Key、webhook 和 bot。</p></div><button class="button" type="button" data-dialog="new-app">创建应用</button></header>
+{{if .Data.Apps}}
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>应用名称</th><th>状态</th><th>API Keys</th><th>Bot</th><th>Webhook</th><th></th></tr></thead>
+<tbody>{{range .Data.Apps}}
+<tr><td><a class="table-title" href="/admin/apps/{{.ID}}" translate="no">{{.Name}}</a><code class="sub-id">{{.ID}}</code></td>
+<td>{{if .Disabled}}<span class="badge">已停用</span>{{else}}<span class="badge green">已启用</span>{{end}}</td>
+<td>{{.ActiveKeys}}</td><td>{{.Accounts}}</td>
+<td>{{if .WebhookURL}}<code class="sub-id" translate="no">{{.WebhookURL}}</code>{{if .FailedEvents}}<span class="badge red">{{.FailedEvents}} 失败</span>{{end}}{{else}}<span class="badge">未配置</span>{{end}}</td>
+<td><a class="button secondary small" href="/admin/apps/{{.ID}}">管理</a></td></tr>
+{{end}}</tbody></table></div></section>
+{{else}}<section class="panel empty"><p>暂无应用</p></section>{{end}}
+<dialog id="new-app" aria-labelledby="new-app-title"><div class="dialog-inner"><h2 id="new-app-title">创建应用</h2>
+<form data-api="/admin/api/apps" data-key-result>
+  <label>名称<input name="name" required maxlength="100" placeholder="例如 WeClaw 正式环境"></label>
+  <label>Webhook 地址（可选）<input name="webhook_url" type="url" maxlength="2000" placeholder="https://your-product.com/api/imc/webhook"><span class="help">imc 把收到的消息推送到这里。可以稍后在应用详情中填写。</span></label>
+  <p class="form-error" role="alert" hidden></p>
+  <p class="help">创建后会生成第一个 API Key，仅显示一次。</p>
+  <div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button class="button" type="submit">创建</button></div>
+</form></div></dialog>
+{{end}}

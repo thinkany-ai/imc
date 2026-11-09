@@ -1,0 +1,17 @@
+{{define "content"}}
+<header class="page-head"><div><h1>事件</h1><p class="subtitle">推送到 webhook 的事件（最近 100 条）。失败的事件可以重新投递；同一会话内的事件按顺序投递。</p></div></header>
+<form class="filters" method="get" data-auto-submit>
+  <span class="select"><select name="app" aria-label="应用"><option value="">全部应用</option>{{range .Data.Apps}}<option value="{{.ID}}" {{if eq .ID $.Data.AppID}}selected{{end}} translate="no">{{.Name}}</option>{{end}}</select></span>
+  <span class="select"><select name="status" aria-label="状态"><option value="">全部状态</option><option value="pending" {{if eq .Data.Status "pending"}}selected{{end}}>待投递</option><option value="delivered" {{if eq .Data.Status "delivered"}}selected{{end}}>已投递</option><option value="failed" {{if eq .Data.Status "failed"}}selected{{end}}>失败</option></select></span>
+  <noscript><button class="button secondary" type="submit">筛选</button></noscript>
+</form>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>时间（UTC+8）</th><th>应用</th><th>类型</th><th>状态</th><th>尝试 / 错误</th><th></th></tr></thead>
+<tbody>{{range .Data.Events}}
+<tr><td class="nowrap">{{time .CreatedAt}}</td><td translate="no">{{.AppName}}</td><td><code>{{.Type}}</code><code class="sub-id">{{.ID}}</code></td>
+<td>{{template "eventStatus" .}}</td>
+<td>{{.Attempts}}{{if .LastError}}<code class="sub-id error-text" translate="no">{{.LastError}}</code>{{end}}</td>
+<td><div class="row-actions"><button class="button secondary small" type="button" data-dialog="event-{{.ID}}">内容</button>{{if ne .Status "delivered"}}<form data-api="/admin/api/events/{{.ID}}/retry" data-reload data-success="已重新排队"><button class="button secondary small" type="submit">{{if eq .Status "failed"}}重新投递{{else}}立即投递{{end}}</button></form>{{end}}</div></td></tr>
+{{else}}<tr><td colspan="6" class="empty-cell">暂无事件</td></tr>{{end}}</tbody></table></div></section>
+{{range .Data.Events}}<dialog id="event-{{.ID}}" aria-label="事件内容"><div class="dialog-inner wide"><h2><code translate="no">{{.Type}}</code></h2><pre class="code-block" translate="no"><code>{{prettyJSON .Payload}}</code></pre><div class="dialog-actions"><button class="button" type="button" data-close>关闭</button></div></div></dialog>{{end}}
+{{end}}

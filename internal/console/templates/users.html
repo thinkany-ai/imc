@@ -1,0 +1,24 @@
+{{define "content"}}
+<header class="page-head"><div><h1>用户管理</h1><p class="subtitle">系统管理员可以管理所有用户；普通用户只能管理自己的应用，看不到系统设置。</p></div><button class="button" type="button" data-dialog="new-user">添加用户</button></header>
+<section class="panel setting-row"><div><h2>开放注册</h2><p>开启后，登录页显示「注册」入口，任何人都可以注册普通用户账号，各自管理自己的应用。</p></div>
+<form data-api="/admin/api/settings/signup" data-auto-submit data-success="已保存"><label class="switch"><input type="checkbox" name="enabled" {{if .Data.Signup}}checked{{end}} aria-label="开放注册"><span aria-hidden="true"></span></label></form></section>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>邮箱</th><th>身份</th><th>创建时间（UTC+8）</th><th>最近登录（UTC+8）</th><th></th></tr></thead>
+<tbody>{{range .Data.Users}}{{$self := eq .ID $.Data.Me}}
+<tr><td><strong translate="no">{{.Email}}</strong>{{if $self}}<span class="sub-id">当前账号</span>{{end}}</td>
+<td>{{if $self}}<span class="badge {{if eq .Role "admin"}}green{{end}}">{{if eq .Role "admin"}}系统管理员{{else}}普通用户{{end}}</span>{{else}}<form data-api="/admin/api/users/{{.ID}}/role" data-auto-submit data-reload data-success="身份已更新"><span class="select"><select name="role" aria-label="身份"><option value="admin" {{if eq .Role "admin"}}selected{{end}}>系统管理员</option><option value="member" {{if eq .Role "member"}}selected{{end}}>普通用户</option></select></span></form>{{end}}</td>
+<td class="nowrap">{{time .CreatedAt}}</td><td class="nowrap">{{time .LastLoginAt}}</td>
+<td><div class="row-actions"><button class="button secondary small" type="button" data-dialog="{{if $self}}account-settings{{else}}password-{{.ID}}{{end}}">{{if $self}}修改密码{{else}}重置密码{{end}}</button>{{if not $self}}<form data-api="/admin/api/users/{{.ID}}/delete" data-reload data-success="已删除" data-confirm-title="删除用户 {{.Email}}？" data-confirm="将同时删除该用户的所有应用：API Key、bot（用户需重新扫码）和事件记录，无法恢复。操作记录会保留。" data-confirm-action="删除" data-danger><button class="button secondary small danger" type="submit">删除</button></form>{{end}}</div></td></tr>
+{{end}}</tbody></table></div></section>
+<dialog id="new-user" aria-labelledby="new-user-title"><div class="dialog-inner"><h2 id="new-user-title">添加用户</h2>
+<form data-api="/admin/api/users" data-reload data-success="用户已添加">
+  <label>邮箱<input type="email" name="email" required maxlength="254" autocomplete="off"></label>
+  <label>初始密码<input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="256"><span class="help">8–256 个字符。请通过安全渠道告知对方，对方可登录后在「设置 → 账户」中修改。</span></label>
+  <label>身份<span class="select"><select name="role"><option value="member" selected>普通用户</option><option value="admin">系统管理员</option></select></span></label>
+  <p class="form-error" role="alert" hidden></p>
+  <div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button class="button" type="submit">添加</button></div>
+</form></div></dialog>
+{{range .Data.Users}}{{if ne .ID $.Data.Me}}<dialog id="password-{{.ID}}" aria-labelledby="password-{{.ID}}-title"><div class="dialog-inner"><h2 id="password-{{.ID}}-title">重置 <span translate="no">{{.Email}}</span> 的密码</h2>
+<form data-api="/admin/api/users/{{.ID}}/password" data-reload data-success="密码已重置"><label>新密码<input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="256"><span class="help">8–256 个字符。保存后该用户的所有登录会话都会失效。</span></label><p class="form-error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button class="button" type="submit">重置密码</button></div></form></div></dialog>{{end}}{{end}}
+{{end}}

@@ -1,0 +1,8 @@
+{{define "content"}}
+<header class="page-head"><div><p class="eyebrow">运行记录</p><h1>操作记录</h1><p class="subtitle">最近 100 条控制台操作{{if .Data.All}}（所有用户）{{end}}，不记录密钥或消息内容。</p></div></header>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>时间（UTC+8）</th><th>操作人</th><th>操作</th><th>对象</th></tr></thead>
+<tbody>{{range .Data.Entries}}
+<tr><td class="nowrap">{{time .CreatedAt}}</td><td translate="no">{{.ActorEmail}}</td><td><code>{{.Action}}</code></td><td><code translate="no">{{.Target}}</code></td></tr>
+{{else}}<tr><td colspan="4" class="empty-cell">暂无操作记录</td></tr>{{end}}</tbody></table></div></section>
+{{end}}

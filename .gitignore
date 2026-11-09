@@ -1,0 +1,7 @@
+/imc
+/dist/
+*.db
+*.db-shm
+*.db-wal
+.env
+/tmp/

@@ -1,0 +1,9 @@
+.git
+.github
+*.db
+*.db-*
+/imc
+/dist
+/tmp
+.env
+.air.toml

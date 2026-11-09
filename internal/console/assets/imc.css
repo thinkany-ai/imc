@@ -1,0 +1,16 @@
+/* imc additions on top of connany's admin.css */
+.badge.red{background:#fdf1f1;border-color:#f3d6d6;color:var(--red)}
+.badge.amber{background:#fdf7ec;border-color:#f1e1bf;color:#a1670d}
+[data-theme=dark] .badge.red{background:#3a1f21;border-color:#5a2f32}
+[data-theme=dark] .badge.amber{background:#3a2e17;border-color:#5a4520;color:#e0a640}
+.webhook-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.webhook-tools form{margin:0}
+.row-actions.left{justify-content:flex-start}
+.code-block{margin:8px 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:7px;background:var(--surface-soft,#f8f9fb);font:12px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:520px}
+.code-block code{font:inherit;background:none;padding:0;border:0}
+.doc-block{max-height:none;margin:0}
+.guide-panel p{margin:0 0 6px}
+.guide-panel p:not(:first-child){margin-top:12px}
+.dialog-inner.wide{width:min(760px,92vw)}
+.error-text{color:var(--red);max-width:320px;white-space:normal}
+.stat small{font-size:12px;font-weight:400;color:var(--muted)}

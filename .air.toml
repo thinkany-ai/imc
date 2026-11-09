@@ -1,0 +1,21 @@
+# Hot reload for `make dev` (https://github.com/air-verse/air).
+# Console templates/assets and docs/api.md are go:embed'ed, so edits to them rebuild too.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/imc ./cmd/imc"
+  entrypoint = ["./tmp/imc", "serve"]
+  include_ext = ["go", "html", "css", "js", "svg", "md"]
+  exclude_dir = ["tmp", "dist", "deploy", ".git"]
+  exclude_regex = ["_test\\.go$"]
+  delay = 300
+  kill_delay = "2s"
+  send_interrupt = true
+  stop_on_error = true
+
+[log]
+  main_only = false
+
+[misc]
+  clean_on_exit = true

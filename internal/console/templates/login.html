@@ -1,0 +1,33 @@
+{{define "content"}}
+<a class="brand" href="/admin/login">{{template "brand"}} imc</a>
+<div class="login-grid">
+  <section class="login-story">
+    <p class="eyebrow">一个 IM 连接服务，多个 Agent 产品</p>
+    <h1>扫码接入。<br>消息直达你的产品。</h1>
+    <p>为每个产品创建应用，用户扫码绑定自己的微信 bot，消息签名推送到你的 webhook，一套接口完成回复。</p>
+  </section>
+  <section class="panel login-panel">
+    <p class="eyebrow">管理工作台</p>
+    {{if eq .Data.Mode "signup"}}
+    <h2>注册</h2>
+    <form data-api="/admin/api/signup" data-redirect="/admin">
+      <label>邮箱<input name="email" type="email" autocomplete="username" required autofocus maxlength="254" placeholder="you@example.com"></label>
+      <label>密码<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="256"><span class="help">至少 8 个字符。</span></label>
+      <label>确认密码<input name="confirm_password" type="password" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="button full" type="submit">注册并进入工作台 →</button>
+    </form>
+    <p class="login-alt">已有账号？<a href="/admin/login">登录</a></p>
+    {{else}}
+    <h2>登录</h2>
+    <form data-api="/admin/api/login" data-redirect="/admin">
+      <label>邮箱<input name="email" type="email" autocomplete="username" required autofocus placeholder="you@example.com"></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="button full" type="submit">进入工作台 →</button>
+    </form>
+    {{if .Data.Signup}}<p class="login-alt">还没有账号？<a href="/admin/signup">注册</a></p>{{end}}
+    {{end}}
+  </section>
+</div>
+{{end}}

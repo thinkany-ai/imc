@@ -1,0 +1,16 @@
+{{define "content"}}
+<header class="page-head"><div><h1>Bot</h1><p class="subtitle">你的应用下用户扫码绑定的 bot。断开后 imc 停止拉取，用户需要重新扫码。</p></div></header>
+<form class="filters" method="get" data-auto-submit>
+  <span class="select"><select name="app" aria-label="应用"><option value="">全部应用</option>{{range .Data.Apps}}<option value="{{.ID}}" {{if eq .ID $.Data.AppID}}selected{{end}} translate="no">{{.Name}}</option>{{end}}</select></span>
+  <span class="select"><select name="status" aria-label="状态"><option value="">全部状态</option><option value="active" {{if eq .Data.Status "active"}}selected{{end}}>正常</option><option value="expired" {{if eq .Data.Status "expired"}}selected{{end}}>已失效</option></select></span>
+  <noscript><button class="button secondary" type="submit">筛选</button></noscript>
+</form>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>Bot</th><th>应用 / Owner</th><th>状态 / 拉取节点</th><th>最近消息</th><th>绑定时间（UTC+8）</th><th></th></tr></thead>
+<tbody>{{range .Data.Bots}}
+<tr><td><code translate="no">{{.ExternalID}}</code><code class="sub-id">{{.ID}}</code></td>
+<td><a href="/admin/apps/{{.AppID}}" translate="no">{{.AppName}}</a><code class="sub-id">{{.Owner}}</code></td>
+<td>{{template "botStatus" .}}</td><td class="nowrap">{{ago .LastMessageAt}}</td><td class="nowrap">{{time .CreatedAt}}</td>
+<td><form data-api="/admin/api/bots/{{.ID}}/disconnect" data-reload data-success="已断开" data-confirm-title="断开这个 bot？" data-confirm="imc 会停止拉取它的消息，用户需要重新扫码才能恢复。" data-confirm-action="断开" data-danger><button class="text-button danger" type="submit">断开</button></form></td></tr>
+{{else}}<tr><td colspan="6" class="empty-cell">暂无 bot。产品调用扫码接口、用户扫码确认后会显示在这里。</td></tr>{{end}}</tbody></table></div></section>
+{{end}}

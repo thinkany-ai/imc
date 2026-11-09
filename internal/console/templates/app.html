@@ -1,0 +1,82 @@
+{{define "content"}}{{$a := .Data.App}}
+<header class="page-head"><div><p class="eyebrow">应用</p><h1 translate="no">{{$a.Name}}</h1></div>
+<div class="row-actions">
+  <button class="button secondary" type="button" data-dialog="edit-app">重命名</button>
+  <form data-api="/admin/api/apps/{{$a.ID}}/status" data-reload {{if $a.Disabled}}data-success="已启用"{{else}}data-success="已停用" data-confirm-title="停用 {{$a.Name}}？" data-confirm="停用后此应用的 API Key 都无法调用，它的 bot 停止拉取消息，webhook 暂停投递（事件会保留并稍后重试）。" data-confirm-action="停用"{{end}}>
+    <input type="hidden" name="enabled" value="{{if $a.Disabled}}true{{else}}false{{end}}">
+    <button class="button secondary" type="submit">{{if $a.Disabled}}启用{{else}}停用{{end}}</button>
+  </form>
+</div></header>
+
+<div class="stats">
+  <div class="stat"><span>App ID</span><code translate="no">{{$a.ID}}</code></div>
+  <div class="stat"><span>状态</span><strong>{{if $a.Disabled}}<span class="badge">已停用</span>{{else}}<span class="badge green">已启用</span>{{end}}</strong></div>
+  <div class="stat"><span>事件</span><strong>{{index .Data.Stats "delivered"}}<small> 已投递 · {{index .Data.Stats "pending"}} 待投递 · {{index .Data.Stats "failed"}} 失败</small></strong><a class="text-link" href="/admin/events?app={{$a.ID}}">查看 ↗</a></div>
+</div>
+
+<div class="section-title"><h2>Webhook</h2><span class="tiny">imc 把消息和 bot 状态变化推送到这里</span></div>
+<section class="panel">
+  <form data-api="/admin/api/apps/{{$a.ID}}/webhook" data-reload data-success="已保存">
+    <label>Webhook 地址<input name="webhook_url" type="url" maxlength="2000" value="{{$a.WebhookURL}}" placeholder="https://your-product.com/api/imc/webhook" translate="no"><span class="help">需在 10 秒内返回 2xx；失败会按 5 秒到 8 小时的间隔重试约 16 小时，同一会话内保持顺序。</span></label>
+    <p class="form-error" role="alert" hidden></p>
+    <div class="row-actions left"><button class="button" type="submit">保存</button></div>
+  </form>
+  <div class="webhook-tools">
+    <form data-api="/admin/api/apps/{{$a.ID}}/webhook-test"><button class="button secondary small" type="submit" {{if not $a.WebhookURL}}disabled{{end}}>发送测试事件</button></form>
+    <form data-api="/admin/api/apps/{{$a.ID}}/webhook-secret/reveal" data-key-result data-key-title="Webhook 签名密钥" data-key-note="用于校验请求头 X-Imc-Signature：HMAC-SHA256(密钥, t + &quot;.&quot; + 请求体)。"><button class="button secondary small" type="submit">查看签名密钥</button></form>
+    <form data-api="/admin/api/apps/{{$a.ID}}/webhook-secret/rotate" data-key-result data-key-title="新的签名密钥" data-key-note="旧密钥立即失效，请马上更新产品后端的配置。" data-confirm-title="轮换签名密钥？" data-confirm="旧密钥立即失效，产品更新配置之前收到的 webhook 会验签失败（imc 会重试）。" data-confirm-action="轮换" data-danger><button class="button secondary small danger" type="submit">轮换签名密钥</button></form>
+  </div>
+</section>
+
+<div class="section-title"><h2>API Keys</h2>{{if lt .Data.ActiveKeys .Data.MaxKeys}}<button class="button small" type="button" data-dialog="new-api-key">新建 API Key</button>{{else}}<span class="tiny">最多 {{.Data.MaxKeys}} 个有效 Key，吊销旧 Key 后可新建</span>{{end}}</div>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>名称 / 前缀</th><th>状态</th><th>创建时间（UTC+8）</th><th>最后使用（UTC+8）</th><th></th></tr></thead>
+<tbody>{{range .Data.Keys}}
+<tr><td>{{if .Name}}<strong translate="no">{{.Name}}</strong>{{else}}<span class="sub-id">未命名</span>{{end}}<code class="sub-id">{{.Prefix}}…</code></td>
+<td>{{if .RevokedAt}}<span class="badge">已吊销</span>{{else}}<span class="badge green">有效</span>{{end}}</td>
+<td class="nowrap">{{time .CreatedAt}}</td><td class="nowrap">{{time .LastUsedAt}}</td>
+<td>{{if not .RevokedAt}}<form data-api="/admin/api/api-keys/{{.ID}}/revoke" data-reload data-success="已吊销" data-confirm-title="吊销此 API Key？" data-confirm="{{if le $.Data.ActiveKeys 1}}这是最后一个有效 API Key，吊销后此应用将无法调用 imc。{{else}}使用此 Key 的请求会立即失败，请确认产品已切换到新 Key。{{end}}" data-confirm-action="吊销" data-danger><button class="button secondary small danger" type="submit">吊销</button></form>{{else}}—{{end}}</td></tr>
+{{else}}<tr><td colspan="5" class="empty-cell">暂无 API Key</td></tr>{{end}}</tbody></table></div></section>
+<p class="help">轮换方式：新建 API Key，部署到产品后端后，再吊销旧 Key，期间两把 Key 同时有效。</p>
+
+<div class="section-title"><h2>Bot</h2><a class="text-link" href="/admin/bots?app={{$a.ID}}">全部 ↗</a></div>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>Bot</th><th>Owner</th><th>状态</th><th>最近消息</th></tr></thead>
+<tbody>{{range .Data.Bots}}
+<tr><td><code translate="no">{{.ExternalID}}</code><span class="sub-id">{{.Channel}}</span></td><td><code translate="no">{{.Owner}}</code></td>
+<td>{{template "botStatus" .}}</td><td class="nowrap">{{ago .LastMessageAt}}</td></tr>
+{{else}}<tr><td colspan="4" class="empty-cell">还没有 bot。产品调用扫码接口、用户扫码确认后会显示在这里。</td></tr>{{end}}</tbody></table></div></section>
+
+<div class="section-title"><h2>最近事件</h2><a class="text-link" href="/admin/events?app={{$a.ID}}">全部 ↗</a></div>
+<section class="panel table-panel"><div class="table-wrap"><table>
+<thead><tr><th>时间（UTC+8）</th><th>类型</th><th>状态</th><th>尝试</th></tr></thead>
+<tbody>{{range .Data.Events}}
+<tr><td class="nowrap">{{time .CreatedAt}}</td><td><code>{{.Type}}</code></td><td>{{template "eventStatus" .}}</td><td>{{.Attempts}}</td></tr>
+{{else}}<tr><td colspan="4" class="empty-cell">暂无事件</td></tr>{{end}}</tbody></table></div></section>
+
+<div class="section-title"><h2>接入说明</h2><a class="text-link" href="/admin/docs">完整文档 ↗</a></div>
+<section class="panel guide-panel">
+<p>在产品后端配置以下环境变量（API Key 和签名密钥只在服务端使用）：</p>
+<pre class="code-block" translate="no"><code>IMC_API_BASE={{.Data.APIBase}}
+IMC_API_KEY=imc_…            # 上方的 API Key
+IMC_WEBHOOK_SECRET=whsec_…   # 「查看签名密钥」</code></pre>
+<p>1. 为用户生成绑定二维码，轮询直到 <code>confirmed</code>：</p>
+<pre class="code-block" translate="no"><code>curl -X POST $IMC_API_BASE/v1/accounts/wechat/login \
+  -H "Authorization: Bearer $IMC_API_KEY" -d '{"owner":"user:42"}'
+curl $IMC_API_BASE/v1/accounts/wechat/login/&lt;sessionId&gt; -H "Authorization: Bearer $IMC_API_KEY"</code></pre>
+<p>2. 在 webhook 收到 <code>message.received</code> 后回复：</p>
+<pre class="code-block" translate="no"><code>curl -X POST $IMC_API_BASE/v1/messages -H "Authorization: Bearer $IMC_API_KEY" \
+  -d '{"accountId":"acc_…","chatId":"…","text":"你好"}'</code></pre>
+</section>
+
+<div class="section-title"><h2>危险操作</h2></div>
+<section class="panel"><p>删除应用会吊销所有 API Key，断开并删除它的所有 bot，删除事件记录，无法恢复。</p>
+<form data-api="/admin/api/apps/{{$a.ID}}/delete" data-redirect="/admin/apps" data-confirm-title="删除 {{$a.Name}}？" data-confirm="所有 API Key 立即失效，bot 全部断开并删除（用户需要重新扫码），事件记录一并删除，无法恢复。" data-confirm-action="删除" data-danger><button class="button secondary small danger" type="submit">删除应用</button></form></section>
+
+<dialog id="edit-app" aria-labelledby="edit-app-title"><div class="dialog-inner"><h2 id="edit-app-title" translate="no">{{$a.Name}}</h2>
+<form data-api="/admin/api/apps/{{$a.ID}}" data-reload data-success="已保存"><label>名称<input name="name" required maxlength="100" value="{{$a.Name}}"></label><p class="form-error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button class="button" type="submit">保存</button></div></form></div></dialog>
+<dialog id="new-api-key" aria-labelledby="new-api-key-title"><div class="dialog-inner"><h2 id="new-api-key-title">新建 API Key</h2>
+<form data-api="/admin/api/apps/{{$a.ID}}/api-keys" data-key-result><label>备注名（可选）<input name="name" maxlength="100"></label><p class="form-error" role="alert" hidden></p><p class="help">例如 production、staging，便于区分。</p>
+<div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button class="button" type="submit">创建</button></div></form></div></dialog>
+{{end}}

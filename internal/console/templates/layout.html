@@ -1,0 +1,99 @@
+{{- define "icon"}}<svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if eq . "overview"}}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>{{else if eq . "apps"}}<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>{{else if eq . "bots"}}<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/>{{else if eq . "events"}}<path d="M3 12h4l3-8 4 16 3-8h4"/>{{else if eq . "activity"}}<path d="M8 3h12v18H4V3h4m0 5h8m-8 4h8m-8 4h5"/>{{else if eq . "docs"}}<path d="M12 5v16M12 5C8 2 3 3 3 3v16s5-1 9 2c4-3 9-2 9-2V3s-5-1-9 2z"/>{{else if eq . "users"}}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7m2.5 8.5a6.5 6.5 0 0 0-3-5.5"/>{{else if eq . "cluster"}}<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>{{end}}</svg>{{end -}}
+{{- define "brand"}}<svg class="brand-mark" width="32" height="32" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" focusable="false"><path d="M14 10h26a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H26l-10 9v-9h-2A10 10 0 0 1 4 32V20a10 10 0 0 1 10-10Zm4 14a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm10 0a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm10 0a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M54 22a8 8 0 0 1 6 7.7V40a8 8 0 0 1-8 8h-1v7l-8-7H33a8 8 0 0 1-5-1.8h13a13 13 0 0 0 13-13Z" opacity=".55"/></svg>{{end -}}
+{{- define "botStatus"}}{{if eq .Status "expired"}}<span class="badge red">已失效</span><small class="sub-id">需要重新扫码</small>{{else if and .Holder (gt .LeaseExpires now)}}<span class="badge green">在线</span><small class="sub-id" translate="no">{{.Holder}}</small>{{else}}<span class="badge">等待接管</span>{{end}}{{end -}}
+{{- define "eventStatus"}}{{if eq .Status "delivered"}}<span class="badge green">已投递</span>{{else if eq .Status "failed"}}<span class="badge red">失败</span>{{else if gt .Attempts 0}}<span class="badge amber">重试中</span>{{else}}<span class="badge">待投递</span>{{end}}{{end -}}
+{{- define "nav"}}<a href="{{.url}}" {{if .active}}aria-current="page"{{end}}>{{template "icon" .key}}<span class="nav-label">{{.text}}</span></a>{{end -}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="csrf-token" content="{{.CSRF}}">
+<title>{{.Title}} · imc</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script src="/admin/assets/admin-preferences.js"></script>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+<link rel="stylesheet" href="/admin/assets/imc.css">
+<script src="/admin/assets/admin-i18n.js" defer></script>
+<script src="/admin/assets/admin.js" defer></script>
+</head>
+<body class="{{if eq .Active "login"}}login-body{{end}}">
+{{if ne .Active "login"}}
+<aside class="sidebar">
+  <a href="/admin" class="brand">{{template "brand"}} imc</a>
+  <span class="workspace-label">工作台</span>
+  <nav aria-label="工作台">
+    {{template "nav" (dict "url" "/admin" "key" "overview" "text" "总览" "active" (eq .Active "overview"))}}
+    {{template "nav" (dict "url" "/admin/apps" "key" "apps" "text" "应用" "active" (eq .Active "apps"))}}
+    {{template "nav" (dict "url" "/admin/bots" "key" "bots" "text" "Bot" "active" (eq .Active "bots"))}}
+    {{template "nav" (dict "url" "/admin/events" "key" "events" "text" "事件" "active" (eq .Active "events"))}}
+    {{template "nav" (dict "url" "/admin/activity" "key" "activity" "text" "操作记录" "active" (eq .Active "activity"))}}
+    {{template "nav" (dict "url" "/admin/docs" "key" "docs" "text" "文档" "active" (eq .Active "docs"))}}
+  </nav>
+  {{if .IsAdmin}}
+  <span class="workspace-label">系统</span>
+  <nav aria-label="系统">
+    {{template "nav" (dict "url" "/admin/users" "key" "users" "text" "用户管理" "active" (eq .Active "users"))}}
+    {{template "nav" (dict "url" "/admin/cluster" "key" "cluster" "text" "集群" "active" (eq .Active "cluster"))}}
+  </nav>
+  {{end}}
+  <div class="sidebar-bottom">
+    <details class="account-menu">
+      <summary aria-label="打开账号菜单"><span class="account-avatar" translate="no">{{initials .User.Email}}</span><span class="account-name" translate="no">{{.User.Email}}</span></summary>
+      <div class="account-popover">
+        <div class="account-profile"><span class="account-avatar" translate="no">{{initials .User.Email}}</span><span class="account-name" translate="no">{{.User.Email}}</span></div>
+        <button type="button" class="account-action" data-dialog="account-settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-1 3-3 1v4l-2 1 2 3 3 1 1 3h4l1-3 3-1 2-3-2-1V7l-3-1-1-3Z"/><circle cx="11" cy="11" r="3"/></svg>设置</button>
+        <form data-api="/admin/api/logout" data-redirect="/admin/login"><button type="submit" class="account-action"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v16h5m5-13 5 5-5 5M8 12h11"/></svg>退出登录</button></form>
+      </div>
+    </details>
+  </div>
+</aside>
+{{end}}
+<main class="{{if eq .Active "login"}}login-main{{else}}main{{end}}">{{template "content" .}}</main>
+{{if ne .Active "login"}}
+<dialog id="account-settings" aria-label="设置"><div class="settings-layout">
+  <aside class="settings-nav"><p>用户</p><div role="tablist" aria-label="设置分类" aria-orientation="vertical">
+    <button type="button" role="tab" id="settings-tab-account" aria-controls="settings-account" aria-selected="false" tabindex="-1" data-settings-tab="account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a6 6 0 0 1 12 0v2m3-10v6m-3-3h6"/></svg>账户</button>
+    <button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true" tabindex="0" data-settings-tab="general"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 21v-5h5"/></svg>通用</button>
+    <button type="button" role="tab" id="settings-tab-about" aria-controls="settings-about" aria-selected="false" tabindex="-1" data-settings-tab="about"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></svg>关于</button>
+  </div></aside>
+  <div class="settings-content"><button type="button" class="settings-close" data-close aria-label="关闭设置">×</button>
+    <section id="settings-account" role="tabpanel" aria-labelledby="settings-tab-account" hidden>
+      <h2>账户</h2><p class="settings-subtitle">管理你的账号和登录密码。</p>
+      <div class="settings-account"><span class="tiny">账号</span><strong translate="no">{{.User.Email}}</strong></div>
+      <h3>修改密码</h3><p>保存后会退出所有登录会话，请使用新密码重新登录。</p>
+      <form data-api="/admin/api/account/password" data-redirect="/admin/login">
+        <label>当前密码<input type="password" name="current_password" autocomplete="current-password" required maxlength="256"></label>
+        <label>新密码<input type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="256"><span class="help">8–256 个字符。</span></label>
+        <label>确认新密码<input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button type="button" class="button secondary" data-close>取消</button><button type="submit" class="button">保存密码</button></div>
+      </form>
+    </section>
+    <section id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general">
+      <h2>通用</h2><p class="settings-subtitle">外观与当前设备偏好设置。</p>
+      <div class="settings-card"><h3>主题</h3><p>选择控制台配色。跟随系统会使用操作系统设置。</p>
+        <div class="theme-options" role="group" aria-label="主题">
+          <button type="button" data-theme-choice="light" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg><span>浅色</span></button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z"/></svg><span>深色</span></button>
+          <button type="button" data-theme-choice="system" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg><span>跟随系统</span></button>
+        </div></div>
+      <div class="settings-card"><h3>界面语言</h3><p>选择控制台使用的界面语言。</p>
+        <div class="language-options" role="group" aria-label="界面语言">
+          <button type="button" data-language-choice="zh-CN" aria-pressed="false" translate="no">简体中文</button>
+          <button type="button" data-language-choice="en" aria-pressed="false" translate="no">English</button>
+        </div></div>
+    </section>
+    <section id="settings-about" role="tabpanel" aria-labelledby="settings-tab-about" hidden>
+      <h2>关于</h2><p class="settings-subtitle">imc · IM 连接服务</p>
+      <div class="settings-card">{{template "brand"}}<h3>把 IM 接到你的 Agent 产品</h3><p>维持 bot 连接，把消息签名推送到你的 webhook，统一的接口回复、显示正在输入、收发文件。</p><p class="tiny" translate="no">version {{.Version}}</p></div>
+    </section>
+  </div>
+</div></dialog>
+{{end}}
+<div id="toast" class="toast" role="status" hidden></div>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-inner"><h2 id="confirm-title"></h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button secondary" type="button" data-close>取消</button><button class="button" type="button" id="confirm-ok">确定</button></div></div></dialog>
+<dialog id="key-dialog" aria-labelledby="key-title"><div class="dialog-inner"><h2 id="key-title">API Key</h2><p id="key-note">仅显示一次，请立即保存。</p><textarea id="issued-key" readonly rows="3" spellcheck="false" aria-label="API Key" translate="no"></textarea><div class="dialog-actions"><button class="button secondary" type="button" data-copy="issued-key">复制</button><button class="button" type="button" id="close-key">我已保存</button></div></div></dialog>
+</body>
+</html>

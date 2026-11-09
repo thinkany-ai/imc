@@ -1,0 +1,34 @@
+# Two imc pods on one Postgres. Bots spread across the pods; stop one and
+# its bots move to the other within ~30 s.
+#
+#   IMC_SECRET_KEY=$(openssl rand -hex 32) IMC_PUBLIC_URL=http://localhost:8790 \
+#     docker compose -f deploy/docker-compose.yaml up --build
+#   docker compose -f deploy/docker-compose.yaml exec pod-a imc admin create you@example.com
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: imc
+      POSTGRES_PASSWORD: imc
+      POSTGRES_DB: imc
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imc"]
+      interval: 2s
+      retries: 20
+  pod-a: &pod
+    build: ..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &env
+      IMC_DATABASE_URL: postgres://imc:imc@postgres:5432/imc?sslmode=disable
+      IMC_SECRET_KEY: ${IMC_SECRET_KEY:?set IMC_SECRET_KEY}
+      IMC_PUBLIC_URL: ${IMC_PUBLIC_URL:-http://localhost:8790}
+      IMC_POD_ID: pod-a
+    ports: ["8790:8790"]
+  pod-b:
+    <<: *pod
+    environment:
+      <<: *env
+      IMC_POD_ID: pod-b
+    ports: ["8791:8790"]
