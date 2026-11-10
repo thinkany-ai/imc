@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -13,6 +15,7 @@ import (
 	"github.com/thinkany-ai/imc/internal/store"
 	"github.com/thinkany-ai/imc/pkg/ilink"
 	"github.com/thinkany-ai/imc/pkg/imtext"
+	"github.com/thinkany-ai/imc/pkg/telegram"
 )
 
 const (
@@ -95,25 +98,24 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, a *store.Ap
 		}
 	}
 
-	cl, acc, ok := s.wechatClient(w, r, a, req.AccountID)
+	out, ok := s.sender(w, r, a, req.AccountID, req.ChatID)
 	if !ok {
 		return
 	}
-	token, err := s.st.ChatToken(r.Context(), acc.ID, req.ChatID)
-	if err != nil {
-		writeServerErr(w, err)
-		return
-	}
 	sent := 0
-	for _, bubble := range bubbles(req.Text, req.Format) {
-		if err := cl.SendText(r.Context(), req.ChatID, token, bubble); err != nil {
+	for _, part := range imtext.Split(req.Text) {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		n, err := out.text(r.Context(), part, req.Format)
+		sent += n
+		if err != nil {
 			writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 			return
 		}
-		sent++
 	}
 	for _, f := range files {
-		if err := cl.SendMedia(r.Context(), req.ChatID, token, f.data, f.filename, f.ctype); err != nil {
+		if err := out.media(r.Context(), f.data, f.filename, f.ctype); err != nil {
 			writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 			return
 		}
@@ -122,19 +124,70 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, a *store.Ap
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": sent})
 }
 
-// bubbles splits text on the split marker and, unless format is "plain",
-// flattens markdown for WeChat.
-func bubbles(text, format string) []string {
-	var out []string
-	for _, part := range imtext.Split(text) {
-		if format != "plain" {
-			part = ilink.StripMarkdown(imtext.FlattenTables(part))
-		}
-		if strings.TrimSpace(part) != "" {
-			out = append(out, part)
-		}
+// wechatText flattens markdown for WeChat, unless format is "plain".
+func wechatText(part, format string) string {
+	if format == "plain" {
+		return part
 	}
-	return out
+	return ilink.StripMarkdown(imtext.FlattenTables(part))
+}
+
+// chatSender sends into one chat of one bot, whatever the channel.
+type chatSender struct {
+	// text sends one bubble (it may take several messages); it returns how
+	// many went out.
+	text   func(ctx context.Context, part, format string) (int, error)
+	media  func(ctx context.Context, data []byte, filename, contentType string) error
+	typing func(ctx context.Context) error
+}
+
+func wechatSender(cl *ilink.Client, chatID, token string) chatSender {
+	return chatSender{
+		text: func(ctx context.Context, part, format string) (int, error) {
+			t := wechatText(part, format)
+			if strings.TrimSpace(t) == "" {
+				return 0, nil
+			}
+			if err := cl.SendText(ctx, chatID, token, t); err != nil {
+				return 0, err
+			}
+			return 1, nil
+		},
+		media: func(ctx context.Context, data []byte, fn, ct string) error {
+			return cl.SendMedia(ctx, chatID, token, data, fn, ct)
+		},
+		typing: func(ctx context.Context) error { return cl.SendTyping(ctx, chatID, token) },
+	}
+}
+
+// telegramSender renders markdown as Telegram HTML (falling back to plain
+// text when Telegram refuses the markup) and splits long text.
+func telegramSender(cl *telegram.Client, chatID string) chatSender {
+	return chatSender{
+		text: func(ctx context.Context, part, format string) (int, error) {
+			if format != "plain" {
+				part = imtext.FlattenTables(part)
+			}
+			n := 0
+			for _, chunk := range telegram.Chunks(part) {
+				var err error
+				if format == "plain" {
+					err = cl.SendText(ctx, chatID, chunk, "")
+				} else if err = cl.SendText(ctx, chatID, telegram.HTML(chunk), "HTML"); telegram.IsParseError(err) {
+					err = cl.SendText(ctx, chatID, ilink.StripMarkdown(chunk), "")
+				}
+				if err != nil {
+					return n, err
+				}
+				n++
+			}
+			return n, nil
+		},
+		media: func(ctx context.Context, data []byte, fn, ct string) error {
+			return cl.SendMedia(ctx, chatID, data, fn, ct)
+		},
+		typing: func(ctx context.Context) error { return cl.SendTyping(ctx, chatID) },
+	}
 }
 
 // POST /v1/typing {"accountId", "chatId"} — shows "typing…" for a few
@@ -151,60 +204,67 @@ func (s *Server) sendTyping(w http.ResponseWriter, r *http.Request, a *store.App
 		writeErr(w, http.StatusBadRequest, "invalid_request", "chatId is required")
 		return
 	}
-	cl, acc, ok := s.wechatClient(w, r, a, req.AccountID)
+	out, ok := s.sender(w, r, a, req.AccountID, req.ChatID)
 	if !ok {
 		return
 	}
-	token, err := s.st.ChatToken(r.Context(), acc.ID, req.ChatID)
-	if err != nil {
-		writeServerErr(w, err)
-		return
-	}
-	if err := cl.SendTyping(r.Context(), req.ChatID, token); err != nil {
+	if err := out.typing(r.Context()); err != nil {
 		writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// wechatClient loads the app's active wechat account and an iLink client
-// for it.
-func (s *Server) wechatClient(w http.ResponseWriter, r *http.Request, a *store.App, accountID string) (*ilink.Client, *store.Account, bool) {
+// sender loads the app's active account and a sender into chatID on it.
+func (s *Server) sender(w http.ResponseWriter, r *http.Request, a *store.App, accountID, chatID string) (chatSender, bool) {
 	if accountID == "" {
 		writeErr(w, http.StatusBadRequest, "invalid_request", "accountId is required")
-		return nil, nil, false
+		return chatSender{}, false
 	}
 	acc, err := s.st.GetAppAccount(r.Context(), a.ID, accountID)
 	if err != nil {
 		writeServerErr(w, err)
-		return nil, nil, false
+		return chatSender{}, false
 	}
 	if acc.Status != store.AccountActive {
-		writeErr(w, http.StatusConflict, "account_inactive", "account is "+acc.Status+"; the owner must scan again")
-		return nil, nil, false
-	}
-	if acc.Channel != "wechat" {
-		writeErr(w, http.StatusBadRequest, "invalid_request", "unsupported channel "+acc.Channel)
-		return nil, nil, false
+		writeErr(w, http.StatusConflict, "account_inactive", "account is "+acc.Status+"; the owner must connect it again")
+		return chatSender{}, false
 	}
 	raw, err := s.box.Open(acc.Credentials)
 	if err != nil {
 		writeServerErr(w, err)
-		return nil, nil, false
+		return chatSender{}, false
 	}
-	var creds ilink.Credentials
-	if err := json.Unmarshal([]byte(raw), &creds); err != nil {
-		writeServerErr(w, err)
-		return nil, nil, false
+	switch acc.Channel {
+	case "wechat":
+		var creds ilink.Credentials
+		if err := json.Unmarshal([]byte(raw), &creds); err != nil {
+			writeServerErr(w, err)
+			return chatSender{}, false
+		}
+		if s.cfg.ILinkBaseURL != "" {
+			creds.BaseURL = s.cfg.ILinkBaseURL
+		}
+		cl := ilink.New(creds)
+		if s.cfg.CDNBaseURL != "" {
+			cl.CDNBaseURL = s.cfg.CDNBaseURL
+		}
+		token, err := s.st.ChatToken(r.Context(), acc.ID, chatID)
+		if err != nil {
+			writeServerErr(w, err)
+			return chatSender{}, false
+		}
+		return wechatSender(cl, chatID, token), true
+	case "telegram":
+		var creds telegram.Credentials
+		if err := json.Unmarshal([]byte(raw), &creds); err != nil || creds.BotToken == "" {
+			writeServerErr(w, errors.New("bad telegram credentials"))
+			return chatSender{}, false
+		}
+		return telegramSender(telegram.New(creds.BotToken, s.cfg.TelegramBaseURL), chatID), true
 	}
-	if s.cfg.ILinkBaseURL != "" {
-		creds.BaseURL = s.cfg.ILinkBaseURL
-	}
-	cl := ilink.New(creds)
-	if s.cfg.CDNBaseURL != "" {
-		cl.CDNBaseURL = s.cfg.CDNBaseURL
-	}
-	return cl, acc, true
+	writeErr(w, http.StatusBadRequest, "invalid_request", "unsupported channel "+acc.Channel)
+	return chatSender{}, false
 }
 
 // POST /v1/media?filename=report.pdf (raw body, Content-Type set) → {"media": {...}}

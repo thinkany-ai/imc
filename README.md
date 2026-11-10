@@ -7,16 +7,17 @@ product owns its users, billing and agent calls, and the agent runtime
 (e.g. FastClaw) only runs agents.
 
 ```
-WeChat (iLink) ⇄ imc ──webhook──▶ your product ──/v1/chat──▶ agent runtime
-                    ◀──HTTP API──
+WeChat (iLink)     ⇄ imc ──webhook──▶ your product ──/v1/chat──▶ agent runtime
+Telegram (Bot API) ⇄     ◀──HTTP API──
 ```
 
 Sibling of [agl](https://github.com/thinkany-ai/agl) (agent link): agl links
 the user's computer, imc links the user's IM.
 
 - **Channels:** WeChat via iLink (QR login, text, voice transcripts,
-  images, files, video, typing). The channel layer is pluggable; more IMs
-  follow.
+  images, files, video, typing) and Telegram via the Bot API (connect a bot
+  with its token; long polling, Markdown as HTML, images, files, video,
+  voice, typing). The channel layer is pluggable; more IMs follow.
 - **Console (`/admin`):** console users (administrators and members, optional
   open signup) each manage their own apps: API keys (two active at most, for
   zero-downtime rotation), webhook URL, signing secret and test ping, bots,

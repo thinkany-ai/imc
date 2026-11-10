@@ -129,6 +129,7 @@ func serve() error {
 		rn := runner.New(st, box, runner.Config{
 			Pod: cfg.PodID, MaxPerPod: cfg.MaxPerPod, MediaTTL: cfg.MediaTTL,
 			ILinkBaseURL: cfg.ILinkBaseURL, CDNBaseURL: cfg.CDNBaseURL,
+			TelegramBaseURL: cfg.TelegramBaseURL,
 		})
 		running = rn.Running
 		wg.Add(1)
@@ -143,7 +144,8 @@ func serve() error {
 	mux := http.NewServeMux()
 	apiH := api.New(st, box, api.Config{
 		ILinkBaseURL: cfg.ILinkBaseURL, CDNBaseURL: cfg.CDNBaseURL,
-		MediaTTLMs: cfg.MediaTTL.Milliseconds(), Version: version, Running: running,
+		TelegramBaseURL: cfg.TelegramBaseURL,
+		MediaTTLMs:      cfg.MediaTTL.Milliseconds(), Version: version, Running: running,
 	}).Handler()
 	mux.Handle("/v1/", apiH)
 	mux.Handle("GET /healthz", apiH)

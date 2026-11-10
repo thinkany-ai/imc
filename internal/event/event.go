@@ -46,7 +46,7 @@ type Account struct {
 type Message struct {
 	ID       string     `json:"id"`
 	ChatID   string     `json:"chatId"`   // reply target for POST /v1/messages
-	ChatType string     `json:"chatType"` // "dm" (WeChat iLink bots are 1:1)
+	ChatType string     `json:"chatType"` // "dm" | "group" (WeChat iLink bots are 1:1)
 	Sender   Sender     `json:"sender"`
 	Text     string     `json:"text"`
 	Media    []MediaRef `json:"media,omitempty"`
@@ -58,12 +58,16 @@ type Sender struct {
 	// IsOwner is true when the sender is the person who scanned the bot in
 	// (known for WeChat), so apps can serve only them.
 	IsOwner bool `json:"isOwner"`
+	// Name and Username are the sender's display name and @handle where
+	// the channel has them (Telegram).
+	Name     string `json:"name,omitempty"`
+	Username string `json:"username,omitempty"`
 }
 
 // MediaRef points at an attachment the app downloads with GET /v1/media/{id}.
 type MediaRef struct {
 	ID          string `json:"id"`
-	Kind        string `json:"kind"` // image | file | video
+	Kind        string `json:"kind"` // image | file | video | audio
 	ContentType string `json:"contentType"`
 	Filename    string `json:"filename,omitempty"`
 	Size        int64  `json:"size"`

@@ -17,6 +17,7 @@ import (
 	"github.com/thinkany-ai/imc/internal/secret"
 	"github.com/thinkany-ai/imc/internal/store"
 	"github.com/thinkany-ai/imc/pkg/ilink"
+	"github.com/thinkany-ai/imc/pkg/telegram"
 )
 
 // Config tunes a runner.
@@ -32,6 +33,10 @@ type Config struct {
 	// mean the bot token is dead (default 20, ~15–20 min with backoff).
 	ExpiredAfter int
 	Backoff      time.Duration // first retry delay, doubling to 60s (default 3s)
+	// TelegramBaseURL overrides the Bot API (tests, local Bot API servers).
+	TelegramBaseURL string
+	// TelegramPollTimeout is one getUpdates wait (default 25s; tests).
+	TelegramPollTimeout time.Duration
 }
 
 // Runner supervises this pod's pollers.
@@ -232,6 +237,13 @@ func (r *Runner) start(parent context.Context, acc *store.Account) {
 				creds.BaseURL = r.cfg.ILinkBaseURL
 			}
 			r.pollWeChat(ctx, acc, creds)
+		case "telegram":
+			var creds telegram.Credentials
+			if err := json.Unmarshal([]byte(raw), &creds); err != nil || creds.BotToken == "" {
+				slog.Error("bad telegram credentials", "account", acc.ID, "error", err)
+				return
+			}
+			r.pollTelegram(ctx, acc, creds)
 		default:
 			slog.Error("unsupported channel", "account", acc.ID, "channel", acc.Channel)
 		}

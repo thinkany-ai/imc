@@ -11,7 +11,8 @@ sessions, media and events. Revoked keys and disabled apps are refused.
 
 ## Accounts (bots)
 
-An **account** is one connected bot (one WeChat bot from one QR scan). It
+An **account** is one connected bot: one WeChat bot from one QR scan, or
+one Telegram bot connected with its @BotFather token. It
 belongs to an app and to an **owner** — any string the app picks for the
 person (`"user:42"`). Scanning a bot that is already connected moves it to
 the new app/owner (same account id, new credentials); the previous binding
@@ -20,7 +21,7 @@ gets `account.disconnected` with reason `rebound`.
 ```jsonc
 Account = {
   "id": "acc_…", "appId": "app_…", "owner": "user:42",
-  "channel": "wechat", "externalId": "…@im.bot",
+  "channel": "wechat" | "telegram", "externalId": "…@im.bot",   // telegram: the bot's numeric id
   "status": "active" | "expired",       // expired: the owner must scan again
   "createdAt": 1793958036376, "updatedAt": 1793958036376   // unix ms
 }
@@ -30,6 +31,7 @@ Account = {
 |---|---|---|
 | `POST /v1/accounts/wechat/login` | `{"owner"}` | `{"sessionId","qrCode","qrCodeImg","expiresAt"}` — render `qrCodeImg` as a QR code (today it is a `liteapp.weixin.qq.com` URL). Valid 5 min. |
 | `GET /v1/accounts/wechat/login/{sessionId}` | — | `{"status": "wait"\|"scaned"\|"confirmed"\|"expired", "account"?}` — poll every 2–3 s; one call waits ≤ 15 s upstream. `confirmed` carries the account and queues `account.connected`. |
+| `POST /v1/accounts/telegram` | `{"owner","botToken"}` | `{"account","bot": {"id","username","name"}}` — checks the token with `getMe`, removes any webhook on the bot (imc long-polls it) and starts polling. Connecting the same bot again updates its token/owner. `400` for a token Telegram rejects. |
 | `GET /v1/accounts?owner=` | — | `{"accounts": [Account]}` newest first; `owner` optional |
 | `GET /v1/accounts/{id}` | — | `{"account": Account}` |
 | `DELETE /v1/accounts/{id}` | — | `{"ok": true}` — stops polling within a lease tick (~10 s) |
@@ -53,10 +55,14 @@ Account = {
 ```
 
 - Markdown is flattened for WeChat (headings, bold, code markers removed;
-  tables become `label: value` lines).
+  tables become `label: value` lines). On Telegram it is sent as HTML
+  (bold, code, links, bullets; tables flattened), falling back to plain
+  text if Telegram refuses the markup, and long text is split into several
+  messages (one bubble may count as more than one in `sent`).
 - `<|split|>` splits the text into separate bubbles, in order.
 - Images / videos / other files are picked from `contentType` or the file
   extension.
+- Images go as photos, videos as videos, anything else as a document.
 - Any pod can send: the chat's reply context (WeChat `context_token`) is
   shared in the database. Upstream failures return `502 upstream_error`;
   an expired account returns `409 account_inactive`.
@@ -99,7 +105,10 @@ failing event holds back later events of **its chat only**.
   "account": { "id": "acc_…", "channel": "wechat", "externalId": "…@im.bot", "owner": "user:42" },
   "message": {
     "id": "7311…", "chatId": "o9cq…@im.wechat", "chatType": "dm",
-    "sender": { "id": "o9cq…@im.wechat", "isOwner": true },   // isOwner: the person who scanned
+    "sender": { "id": "o9cq…@im.wechat", "isOwner": true },   // isOwner: the person who scanned (WeChat)
+    // Telegram: chatId / sender.id are numeric strings, chatType "dm" or
+    // "group", and sender carries "name" and "username". "/start <payload>"
+    // from a t.me/<bot>?start=<payload> link arrives as plain text.
     "text": "帮我看下这个",                                     // voice → its transcript
     "media": [ { "id": "med_…", "kind": "image", "contentType": "image/png", "size": 48213 } ]
   }
@@ -108,8 +117,8 @@ failing event holds back later events of **its chat only**.
 // account.connected — after a confirmed scan
 { "id": "evt_…", "type": "account.connected", "createdAt": "…", "account": { … } }
 
-// account.disconnected — reason "expired" (WeChat revoked the bot; ask the
-// owner to scan again) or "rebound" (scanned into another app / owner)
+// account.disconnected — reason "expired" (WeChat revoked the bot, or the
+// Telegram token was revoked; the owner must connect it again) or "rebound" (scanned into another app / owner)
 { "id": "evt_…", "type": "account.disconnected", "createdAt": "…", "account": { … }, "reason": "expired" }
 ```
 

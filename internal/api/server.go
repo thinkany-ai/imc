@@ -19,8 +19,10 @@ import (
 type Config struct {
 	ILinkBaseURL string // QR login endpoint override (tests)
 	CDNBaseURL   string // iLink CDN override (tests)
-	MediaTTLMs   int64  // uploaded media lifetime, default 24h
-	Version      string
+	// TelegramBaseURL overrides the Bot API (tests, local Bot API servers).
+	TelegramBaseURL string
+	MediaTTLMs      int64 // uploaded media lifetime, default 24h
+	Version         string
 	// Running reports the accounts this pod polls (for /healthz).
 	Running func() []string
 }
@@ -56,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/app", app(s.getApp))
 	mux.HandleFunc("POST /v1/accounts/wechat/login", app(s.startWeChatLogin))
 	mux.HandleFunc("GET /v1/accounts/wechat/login/{session}", app(s.wechatLoginStatus))
+	mux.HandleFunc("POST /v1/accounts/telegram", app(s.connectTelegram))
 	mux.HandleFunc("GET /v1/accounts", app(s.listAccounts))
 	mux.HandleFunc("GET /v1/accounts/{id}", app(s.getAccount))
 	mux.HandleFunc("DELETE /v1/accounts/{id}", app(s.deleteAccount))

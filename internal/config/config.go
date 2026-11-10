@@ -27,18 +27,20 @@ type Config struct {
 	MediaTTL            time.Duration // IMC_MEDIA_TTL, default 24h
 	ILinkBaseURL        string        // IMC_ILINK_BASE_URL (tests / proxies)
 	CDNBaseURL          string        // IMC_ILINK_CDN_URL (tests / proxies)
+	TelegramBaseURL     string        // IMC_TELEGRAM_BASE_URL: a local Bot API server or a test fake
 }
 
 // FromEnv loads the config.
 func FromEnv() (Config, error) {
 	c := Config{
-		Addr:         env("IMC_ADDR", ":8790"),
-		DatabaseURL:  env("IMC_DATABASE_URL", "imc.db"),
-		SecretKey:    os.Getenv("IMC_SECRET_KEY"),
-		PublicURL:    os.Getenv("IMC_PUBLIC_URL"),
-		PodID:        os.Getenv("IMC_POD_ID"),
-		ILinkBaseURL: os.Getenv("IMC_ILINK_BASE_URL"),
-		CDNBaseURL:   os.Getenv("IMC_ILINK_CDN_URL"),
+		Addr:            env("IMC_ADDR", ":8790"),
+		DatabaseURL:     env("IMC_DATABASE_URL", "imc.db"),
+		SecretKey:       os.Getenv("IMC_SECRET_KEY"),
+		PublicURL:       os.Getenv("IMC_PUBLIC_URL"),
+		PodID:           os.Getenv("IMC_POD_ID"),
+		ILinkBaseURL:    os.Getenv("IMC_ILINK_BASE_URL"),
+		CDNBaseURL:      os.Getenv("IMC_ILINK_CDN_URL"),
+		TelegramBaseURL: os.Getenv("IMC_TELEGRAM_BASE_URL"),
 	}
 	var err error
 	if c.MaxPerPod, err = envInt("IMC_MAX_ACCOUNTS_PER_POD", 1000); err != nil {

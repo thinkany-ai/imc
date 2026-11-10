@@ -213,9 +213,9 @@ func (r *Runner) saveMedia(ctx context.Context, cl *ilink.Client, acc *store.Acc
 	return event.MediaRef{ID: m.ID, Kind: kind, ContentType: ct, Filename: filename, Size: m.Size}, true
 }
 
-// expire marks a bot whose token iLink revoked and tells its app.
+// expire marks a bot whose token the channel revoked and tells its app.
 func (r *Runner) expire(ctx context.Context, acc *store.Account) {
-	slog.Warn("wechat bot token expired — owner must rescan", "account", acc.ID)
+	slog.Warn("bot token expired — owner must reconnect", "account", acc.ID, "channel", acc.Channel)
 	if err := r.st.SetAccountStatus(ctx, acc.ID, store.AccountExpired); err != nil {
 		slog.Error("mark account expired failed", "account", acc.ID, "error", err)
 		return
