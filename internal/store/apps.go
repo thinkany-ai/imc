@@ -127,6 +127,7 @@ func (s *Store) DeleteApp(ctx context.Context, id string) error {
 		`DELETE FROM events WHERE app_id = ?`,
 		`DELETE FROM media WHERE app_id = ?`,
 		`DELETE FROM login_sessions WHERE app_id = ?`,
+		`DELETE FROM links WHERE app_id = ?`,
 		`DELETE FROM apps WHERE id = ?`,
 	} {
 		if _, err := s.exec(ctx, q, id); err != nil {

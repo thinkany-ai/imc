@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/accounts", app(s.listAccounts))
 	mux.HandleFunc("GET /v1/accounts/{id}", app(s.getAccount))
 	mux.HandleFunc("DELETE /v1/accounts/{id}", app(s.deleteAccount))
+	mux.HandleFunc("POST /v1/accounts/{id}/links", app(s.createLink))
 	mux.HandleFunc("POST /v1/messages", app(s.sendMessage))
 	mux.HandleFunc("POST /v1/typing", app(s.sendTyping))
 	mux.HandleFunc("POST /v1/media", app(s.uploadMedia))

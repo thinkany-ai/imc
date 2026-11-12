@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -166,5 +167,74 @@ func TestTelegramEndToEnd(t *testing.T) {
 	})
 	if code, out := e.call("POST", "/v1/messages", map[string]any{"accountId": accID, "chatId": "42", "text": "hi"}); code != http.StatusConflict {
 		t.Fatalf("send on expired: %d %v", code, out)
+	}
+}
+
+// Start links: the app mints a one-time t.me link with its data; the first
+// private chat that opens it gets the data on its message, anyone else gets
+// valid=false, and other /start payloads pass through untouched.
+func TestTelegramStartLinks(t *testing.T) {
+	e, tg := telegramEnv(t)
+	pod := e.startPod("pod-a")
+	code, out := e.call("POST", "/v1/accounts/telegram", map[string]any{"owner": "app", "botToken": tgToken})
+	if code != 200 {
+		t.Fatalf("connect: %d %v", code, out)
+	}
+	accID := out["account"].(map[string]any)["id"].(string)
+	eventually(t, "polling", func() bool { return len(pod.rn.Running()) == 1 && tg.Polls(tgToken) > 0 })
+
+	if code, out := e.call("POST", "/v1/accounts/"+accID+"/links", map[string]any{"data": strings.Repeat("x", 3000)}); code != 400 {
+		t.Fatalf("oversized data: %d %v", code, out)
+	}
+	if code, out := e.call("POST", "/v1/accounts/acc_nope/links", map[string]any{"data": "x"}); code != 404 {
+		t.Fatalf("unknown account: %d %v", code, out)
+	}
+	code, out = e.call("POST", "/v1/accounts/"+accID+"/links", map[string]any{"data": `{"user":"u1"}`})
+	if code != 200 {
+		t.Fatalf("create link: %d %v", code, out)
+	}
+	link := out["link"].(map[string]any)
+	token := link["token"].(string)
+	if link["url"] != "https://t.me/weclaw_test_bot?start="+token || !strings.HasPrefix(token, "lnk_") {
+		t.Fatalf("link: %v", link)
+	}
+	if err := e.st.PutLink(t.Context(), &store.Link{Token: "lnk_old", AppID: e.appID, AccountID: accID, Data: "old", ExpiresAt: store.Now() - 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	tg.Push(tgToken, tgMsg(1, 42, "/start "+token))  // claims it
+	tg.Push(tgToken, tgMsg(2, 43, "/start "+token))  // someone else: used
+	tg.Push(tgToken, tgMsg(3, 42, "/start lnk_old")) // expired
+	tg.Push(tgToken, tgMsg(4, 42, "/start ref_abc")) // the app's own payload
+	eventually(t, "four messages", func() bool { return len(e.hook.messages()) == 4 })
+	// Chats deliver in parallel: index by message id (1-based).
+	got := make([]*event.Message, 5)
+	for _, p := range e.hook.events() {
+		if p.Type == event.MessageReceived {
+			n, _ := strconv.Atoi(p.Message.ID)
+			got[n] = p.Message
+		}
+	}
+	got = got[1:]
+	if l := got[0].Link; l == nil || !l.Valid || l.Data != `{"user":"u1"}` || l.Token != token || got[0].Text != "/start "+token {
+		t.Fatalf("claim: %+v", got[0])
+	}
+	if l := got[1].Link; l == nil || l.Valid || l.Data != "" {
+		t.Fatalf("second chat: %+v", got[1].Link)
+	}
+	if l := got[2].Link; l == nil || l.Valid {
+		t.Fatalf("expired: %+v", got[2].Link)
+	}
+	if got[3].Link != nil {
+		t.Fatalf("plain payload: %+v", got[3].Link)
+	}
+
+	// The same chat replaying the claim (an update redelivered) still wins.
+	if data, err := e.st.ClaimLink(t.Context(), e.appID, accID, token, "42"); err != nil || data != `{"user":"u1"}` {
+		t.Fatalf("replay: %q %v", data, err)
+	}
+	// Another app can't claim it through a bot it doesn't own.
+	if _, err := e.st.ClaimLink(t.Context(), "app_other", accID, token, "42"); err == nil {
+		t.Fatal("other app claimed the link")
 	}
 }

@@ -50,6 +50,17 @@ type Message struct {
 	Sender   Sender     `json:"sender"`
 	Text     string     `json:"text"`
 	Media    []MediaRef `json:"media,omitempty"`
+	// Link is set on a "/start <token>" message that opened a link from
+	// POST /v1/accounts/{id}/links. Valid: this chat claimed it and Data is
+	// what the app stored; otherwise it was unknown, expired or used.
+	Link *Link `json:"link,omitempty"`
+}
+
+// Link reports a start link a message opened.
+type Link struct {
+	Token string `json:"token"`
+	Valid bool   `json:"valid"`
+	Data  string `json:"data,omitempty"`
 }
 
 // Sender is who wrote the message.

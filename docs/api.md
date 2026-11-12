@@ -35,6 +35,35 @@ Account = {
 | `GET /v1/accounts?owner=` | — | `{"accounts": [Account]}` newest first; `owner` optional |
 | `GET /v1/accounts/{id}` | — | `{"account": Account}` |
 | `DELETE /v1/accounts/{id}` | — | `{"ok": true}` — stops polling within a lease tick (~10 s) |
+| `POST /v1/accounts/{id}/links` | `{"data", "ttlSeconds"?}` | `{"link": {"token","url","expiresAt"}}` — Telegram only; see **Start links**. |
+
+## Start links
+
+One Telegram bot is shared by everyone, so a chat on it doesn't say which
+of your users it is. A start link does: mint one for the person signed in
+on your site, with whatever you need to know about them in `data`, and
+show `url` as a button or QR code.
+
+```jsonc
+POST /v1/accounts/acc_…/links
+{ "data": "{\"user\":\"42\",\"agent\":\"a1\"}",   // opaque string, ≤ 2 KB
+  "ttlSeconds": 900 }                               // 60 s – 7 days, default 15 min
+→ { "link": { "token": "lnk_…", "url": "https://t.me/<bot>?start=lnk_…", "expiresAt": 1793958936376 } }
+```
+
+Opening the link sends `/start lnk_…` in a private chat. The first chat to
+do so claims it, and that message.received carries the link:
+
+```jsonc
+"message": { …, "text": "/start lnk_…",
+  "link": { "token": "lnk_…", "valid": true, "data": "{\"user\":\"42\",\"agent\":\"a1\"}" } }
+```
+
+`valid: false` (no `data`) means the link is unknown, expired, or was
+claimed by another chat; ask the person for a fresh one. The same chat
+opening it again still gets `valid: true`. Links are one-time and only work
+on the bot they were made for. Other `/start` payloads arrive as plain text
+with no `link`.
 
 ## Sending
 
@@ -108,7 +137,7 @@ failing event holds back later events of **its chat only**.
     "sender": { "id": "o9cq…@im.wechat", "isOwner": true },   // isOwner: the person who scanned (WeChat)
     // Telegram: chatId / sender.id are numeric strings, chatType "dm" or
     // "group", and sender carries "name" and "username". "/start <payload>"
-    // from a t.me/<bot>?start=<payload> link arrives as plain text.
+    // arrives as text; a start link from the links API also sets "link".
     "text": "帮我看下这个",                                     // voice → its transcript
     "media": [ { "id": "med_…", "kind": "image", "contentType": "image/png", "size": 48213 } ]
   }

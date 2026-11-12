@@ -134,6 +134,10 @@ func (r *Runner) handleTelegram(ctx context.Context, cl *telegram.Client, acc *s
 	}
 	chatID := telegram.ChatID(m.Chat.ID)
 	msgID := strconv.FormatInt(m.MessageID, 10)
+	link, err := r.claimStartLink(ctx, acc, chatID, chatType, text)
+	if err != nil {
+		return err
+	}
 	queued, err := event.Queue(ctx, r.st, acc.AppID, acc.ID+":"+chatID,
 		fmt.Sprintf("telegram:%s:%d", acc.ExternalID, u.UpdateID), event.Payload{
 			Type:    event.MessageReceived,
@@ -149,6 +153,7 @@ func (r *Runner) handleTelegram(ctx context.Context, cl *telegram.Client, acc *s
 				},
 				Text:  text,
 				Media: media,
+				Link:  link,
 			},
 		})
 	if err == nil && queued {
@@ -156,6 +161,27 @@ func (r *Runner) handleTelegram(ctx context.Context, cl *telegram.Client, acc *s
 		slog.Info("telegram message queued", "account", acc.ID, "message", msgID, "media", len(media))
 	}
 	return err
+}
+
+// claimStartLink resolves "/start lnk_…" (a link from the links API) in a
+// private chat. Nil for any other message.
+func (r *Runner) claimStartLink(ctx context.Context, acc *store.Account, chatID, chatType, text string) (*event.Link, error) {
+	rest, ok := strings.CutPrefix(text, "/start ")
+	if !ok || chatType != "dm" {
+		return nil, nil
+	}
+	token := strings.TrimSpace(rest)
+	if !strings.HasPrefix(token, "lnk_") || len(token) > 64 {
+		return nil, nil
+	}
+	data, err := r.st.ClaimLink(ctx, acc.AppID, acc.ID, token, chatID)
+	if errors.Is(err, store.ErrNotFound) {
+		return &event.Link{Token: token}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &event.Link{Token: token, Valid: true, Data: data}, nil
 }
 
 func (r *Runner) saveTelegramMedia(ctx context.Context, cl *telegram.Client, acc *store.Account, fileID, kind, filename string) (event.MediaRef, bool) {

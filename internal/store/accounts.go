@@ -144,6 +144,7 @@ func (s *Store) DeleteAccount(ctx context.Context, appID, id string) error {
 	}
 	_, _ = s.exec(ctx, `DELETE FROM chats WHERE account_id = ?`, id)
 	_, _ = s.exec(ctx, `DELETE FROM leases WHERE account_id = ?`, id)
+	_, _ = s.exec(ctx, `DELETE FROM links WHERE account_id = ?`, id)
 	return nil
 }
 

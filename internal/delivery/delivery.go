@@ -88,6 +88,7 @@ func (d *Deliverer) prune(ctx context.Context) {
 	_ = d.st.PruneEvents(ctx, store.Now()-7*24*3600_000)
 	_ = d.st.PruneMedia(ctx)
 	_ = d.st.PruneLogins(ctx)
+	_ = d.st.PruneLinks(ctx)
 }
 
 // Round claims and delivers one batch; returns how many it tried. Each

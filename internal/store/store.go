@@ -235,6 +235,17 @@ func (s *Store) migrate(ctx context.Context) error {
 			created_at BIGINT NOT NULL,
 			expires_at BIGINT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS links (
+			token TEXT PRIMARY KEY,
+			app_id TEXT NOT NULL,
+			account_id TEXT NOT NULL,
+			data TEXT NOT NULL DEFAULT '',
+			chat_id TEXT NOT NULL DEFAULT '',
+			used_at BIGINT NOT NULL DEFAULT 0,
+			created_at BIGINT NOT NULL,
+			expires_at BIGINT NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_links_expires ON links (expires_at)`,
 	}
 	for _, st := range stmts {
 		if _, err := s.db.ExecContext(ctx, st); err != nil {
