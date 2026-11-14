@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/thinkany-ai/imc/internal/secret"
@@ -22,6 +24,8 @@ const (
 	maxSendBody   = 40 << 20
 	maxMediaBytes = 25 << 20
 	maxTextRunes  = 20000
+
+	mediaRetryDelay = 2 * time.Second
 )
 
 // attachment is a file to send: an uploaded mediaId, or inline base64 data.
@@ -110,12 +114,27 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, a *store.Ap
 		n, err := out.text(r.Context(), part, req.Format)
 		sent += n
 		if err != nil {
+			slog.Warn("send text failed", "app", a.ID, "account", req.AccountID, "sent", sent, "error", err)
 			writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 			return
 		}
 	}
 	for _, f := range files {
-		if err := out.media(r.Context(), f.data, f.filename, f.ctype); err != nil {
+		err := out.media(r.Context(), f.data, f.filename, f.ctype)
+		if err != nil && r.Context().Err() == nil {
+			// The CDN upload or the send fails now and then; once more
+			// after a moment usually goes through.
+			slog.Warn("send media failed, retrying", "app", a.ID, "account", req.AccountID,
+				"filename", f.filename, "bytes", len(f.data), "error", err)
+			select {
+			case <-time.After(mediaRetryDelay):
+				err = out.media(r.Context(), f.data, f.filename, f.ctype)
+			case <-r.Context().Done():
+			}
+		}
+		if err != nil {
+			slog.Warn("send media failed", "app", a.ID, "account", req.AccountID,
+				"filename", f.filename, "bytes", len(f.data), "sent", sent, "error", err)
 			writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 			return
 		}
