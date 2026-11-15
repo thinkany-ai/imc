@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Attachments go through iLink's CDN, AES-128-ECB encrypted:
@@ -24,6 +25,9 @@ import (
 //         becomes media.encrypt_query_param in the sendmessage item;
 //   receive: GET the CDN object by encrypt_query_param, decrypt with the
 //         item's aes_key (wire format base64(hex(raw key))).
+
+// uploadRetryDelay is the pause before another CDN upload attempt.
+var uploadRetryDelay = 1500 * time.Millisecond
 
 // MaxDownloadBytes caps one inbound attachment.
 const MaxDownloadBytes = 25 << 20
@@ -35,14 +39,39 @@ func (c *Client) SendMedia(ctx context.Context, toUserID, contextToken string, d
 		return errors.New("ilink: empty attachment")
 	}
 	cdnType, itemType := classify(filename, contentType)
-	if itemType == ItemImage {
-		data, filename = shrinkImage(data, filename)
-	}
 	ctx, cancel := context.WithTimeout(ctx, mediaTimeout)
 	defer cancel()
-	up, err := c.upload(ctx, toUserID, data, cdnType)
-	if err != nil {
-		return err
+	// The CDN upload fails now and then (HTTP 500), more often the bigger
+	// the file. Try again after a moment; an image smaller each time.
+	attempts := 2
+	if itemType == ItemImage {
+		attempts = len(shrinkSteps)
+	}
+	original, name := data, filename
+	var up *uploaded
+	var errs []error
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			select {
+			case <-time.After(uploadRetryDelay):
+			case <-ctx.Done():
+				return errors.Join(append(errs, ctx.Err())...)
+			}
+		}
+		if itemType == ItemImage {
+			data, filename = shrinkImageTo(original, name, shrinkSteps[i])
+		}
+		var err error
+		if up, err = c.upload(ctx, toUserID, data, cdnType); err == nil {
+			break
+		}
+		errs = append(errs, fmt.Errorf("upload %d (%d bytes): %w", i+1, len(data), err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if up == nil {
+		return errors.Join(errs...)
 	}
 	media := &MediaInfo{
 		EncryptQueryParam: up.downloadParam,

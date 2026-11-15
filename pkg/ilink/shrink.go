@@ -22,11 +22,31 @@ const (
 	shrinkMaxSide     = 1600
 )
 
+// shrinkStep is one size an image is tried at: images above `above` bytes
+// are scaled to each of sides in turn and re-encoded until under target.
+type shrinkStep struct {
+	above, target int
+	sides         []int
+}
+
+// shrinkSteps are the CDN upload attempts for an image, each smaller than
+// the last: the CDN fails now and then even at 500 KB, and a smaller
+// retry goes through more often (WeChat shows ~1000 px anyway).
+var shrinkSteps = []shrinkStep{
+	{shrinkAboveBytes, shrinkTargetBytes, []int{shrinkMaxSide, 1280, 960}},
+	{200 << 10, 250 << 10, []int{1080, 900}},
+	{120 << 10, 150 << 10, []int{800, 640}},
+}
+
 // shrinkImage returns data unchanged when it is small, not a decodable
 // image (WebP, HEIC…), or would not get smaller; otherwise a JPEG and the
 // matching filename.
 func shrinkImage(data []byte, filename string) ([]byte, string) {
-	if len(data) <= shrinkAboveBytes {
+	return shrinkImageTo(data, filename, shrinkSteps[0])
+}
+
+func shrinkImageTo(data []byte, filename string, st shrinkStep) ([]byte, string) {
+	if len(data) <= st.above {
 		return data, filename
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
@@ -34,7 +54,7 @@ func shrinkImage(data []byte, filename string) ([]byte, string) {
 		return data, filename
 	}
 	best := data
-	for _, side := range []int{shrinkMaxSide, 1280, 960} {
+	for _, side := range st.sides {
 		img := flatten(scaleDown(src, side))
 		for _, q := range []int{82, 72, 62} {
 			var buf bytes.Buffer
@@ -44,7 +64,7 @@ func shrinkImage(data []byte, filename string) ([]byte, string) {
 			if buf.Len() < len(best) {
 				best = buf.Bytes()
 			}
-			if buf.Len() <= shrinkTargetBytes {
+			if buf.Len() <= st.target {
 				return best, jpegName(filename)
 			}
 		}

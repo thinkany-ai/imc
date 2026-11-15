@@ -120,8 +120,9 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, a *store.Ap
 		}
 	}
 	for _, f := range files {
+		started := time.Now()
 		err := out.media(r.Context(), f.data, f.filename, f.ctype)
-		if err != nil && r.Context().Err() == nil {
+		if err != nil && out.retryMedia && r.Context().Err() == nil {
 			// The CDN upload or the send fails now and then; once more
 			// after a moment usually goes through.
 			slog.Warn("send media failed, retrying", "app", a.ID, "account", req.AccountID,
@@ -138,6 +139,8 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, a *store.Ap
 			writeErr(w, http.StatusBadGateway, "upstream_error", err.Error())
 			return
 		}
+		slog.Info("media sent", "app", a.ID, "account", req.AccountID,
+			"filename", f.filename, "bytes", len(f.data), "took", time.Since(started).Round(time.Millisecond))
 		sent++
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": sent})
@@ -158,6 +161,9 @@ type chatSender struct {
 	text   func(ctx context.Context, part, format string) (int, error)
 	media  func(ctx context.Context, data []byte, filename, contentType string) error
 	typing func(ctx context.Context) error
+	// retryMedia: try a failed media send once more after a moment. WeChat
+	// retries its CDN upload itself (smaller each time).
+	retryMedia bool
 }
 
 func wechatSender(cl *ilink.Client, chatID, token string) chatSender {
@@ -205,7 +211,8 @@ func telegramSender(cl *telegram.Client, chatID string) chatSender {
 		media: func(ctx context.Context, data []byte, fn, ct string) error {
 			return cl.SendMedia(ctx, chatID, data, fn, ct)
 		},
-		typing: func(ctx context.Context) error { return cl.SendTyping(ctx, chatID) },
+		typing:     func(ctx context.Context) error { return cl.SendTyping(ctx, chatID) },
+		retryMedia: true,
 	}
 }
 
