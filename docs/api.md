@@ -151,6 +151,18 @@ failing event holds back later events of **its chat only**.
 { "id": "evt_…", "type": "account.disconnected", "createdAt": "…", "account": { … }, "reason": "expired" }
 ```
 
+## Event Stream (Sidecar / Pull)
+
+Apps without a public webhook URL (such as local desktop sidecars started via
+`imc sidecar --db PATH --secret-file PATH --addr 127.0.0.1:0`) can consume the
+same outbox over Server-Sent Events:
+
+| Method & path | Body | Response |
+|---|---|---|
+| `GET /v1/events/stream` | — | `text/event-stream` emitting `id`, `event`, and `data` (same JSON payload as webhooks), strictly ordered per chat. Disconnecting immediately releases unacked claims. |
+| `POST /v1/events/{id}/ack` | — | `{"ok": true}` — marks delivered and unblocks the next event in that chat. |
+| `POST /v1/events/{id}/nack` | `{"delayMs"?, "error"?}` | `{"ok": true}` — releases and schedules retry. |
+
 ## App info
 
 `GET /v1/app` → `{"app": {...}, "events": {"pending": 0, "delivered": 120, "failed": 0}}`

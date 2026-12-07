@@ -105,6 +105,86 @@ func (s *Store) MarkRetry(ctx context.Context, seq int64, nextMs int64, lastErr 
 	return err
 }
 
+// ClaimAppEvents claims up to limit due events belonging to appID for worker
+// until untilMs, preserving strict per-chat (seq_key) ordering. Used by the
+// SSE event stream (/v1/events/stream) for local sidecar and pull consumers.
+func (s *Store) ClaimAppEvents(ctx context.Context, appID, worker string, untilMs int64, limit int) ([]Event, error) {
+	now := Now()
+	_, err := s.exec(ctx, `UPDATE events SET claimed_by = ?, claimed_until = ?
+		WHERE seq IN (
+			SELECT e.seq FROM events e
+			WHERE e.app_id = ? AND e.status = ? AND e.next_attempt_at <= ? AND e.claimed_until < ?
+			AND NOT EXISTS (
+				SELECT 1 FROM events p WHERE p.seq_key = e.seq_key AND p.status = ? AND p.seq < e.seq
+			)
+			ORDER BY e.seq LIMIT ?
+		) AND app_id = ? AND status = ? AND claimed_until < ?`,
+		worker, untilMs, appID, EventPending, now, now, EventPending, limit, appID, EventPending, now)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.query(ctx, `SELECT seq, id, app_id, type, seq_key, COALESCE(dedupe_key, ''), payload, attempts, next_attempt_at, created_at
+		FROM events WHERE app_id = ? AND claimed_by = ? AND claimed_until = ? AND status = ? ORDER BY seq`,
+		appID, worker, untilMs, EventPending)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		var e Event
+		if err := rows.Scan(&e.Seq, &e.ID, &e.AppID, &e.Type, &e.SeqKey, &e.DedupeKey, &e.Payload,
+			&e.Attempts, &e.NextAttemptAt, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// AckAppEvent marks an app's event as delivered (idempotent if already delivered).
+func (s *Store) AckAppEvent(ctx context.Context, appID, id string) (bool, error) {
+	res, err := s.exec(ctx, `UPDATE events SET status = ?, delivered_at = ?, attempts = attempts + 1, claimed_until = 0, last_error = ''
+		WHERE id = ? AND app_id = ? AND status = ?`, EventDelivered, Now(), id, appID, EventPending)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		return true, nil
+	}
+	// Check whether it exists at all (already delivered is idempotent OK).
+	var status string
+	if err := s.queryRow(ctx, `SELECT status FROM events WHERE id = ? AND app_id = ?`, id, appID).Scan(&status); err != nil {
+		return false, scanErr(err)
+	}
+	return status == EventDelivered, nil
+}
+
+// NackAppEvent releases a claimed event so it can be retried after delayMs.
+func (s *Store) NackAppEvent(ctx context.Context, appID, id string, delayMs int64, lastErr string) (bool, error) {
+	if len(lastErr) > 500 {
+		lastErr = lastErr[:500]
+	}
+	nextAt := Now()
+	if delayMs > 0 {
+		nextAt += delayMs
+	}
+	res, err := s.exec(ctx, `UPDATE events SET attempts = attempts + 1, next_attempt_at = ?, claimed_until = 0, last_error = ?
+		WHERE id = ? AND app_id = ? AND status = ?`, nextAt, lastErr, id, appID, EventPending)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// ReleaseClaimedEvents immediately releases pending claims held by worker
+// (called when an SSE stream closes so a reconnecting consumer sees them right away).
+func (s *Store) ReleaseClaimedEvents(ctx context.Context, worker string) error {
+	_, err := s.exec(ctx, `UPDATE events SET claimed_until = 0 WHERE claimed_by = ? AND status = ?`, worker, EventPending)
+	return err
+}
+
 // PruneEvents deletes delivered/failed events older than beforeMs.
 func (s *Store) PruneEvents(ctx context.Context, beforeMs int64) error {
 	_, err := s.exec(ctx, `DELETE FROM events WHERE status <> ? AND created_at < ?`, EventPending, beforeMs)

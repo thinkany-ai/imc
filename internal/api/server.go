@@ -5,11 +5,13 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/thinkany-ai/imc/internal/secret"
 	"github.com/thinkany-ai/imc/internal/store"
@@ -25,6 +27,13 @@ type Config struct {
 	Version         string
 	// Running reports the accounts this pod polls (for /healthz).
 	Running func() []string
+	// StaticToken and StaticAppID authorize a single local app with an
+	// ephemeral in-memory bearer token (used by `imc sidecar`).
+	StaticToken string
+	StaticAppID string
+	// EventClaimTTL and EventPollInterval tune GET /v1/events/stream (optional).
+	EventClaimTTL     time.Duration
+	EventPollInterval time.Duration
 }
 
 // Server serves the API.
@@ -67,6 +76,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/typing", app(s.sendTyping))
 	mux.HandleFunc("POST /v1/media", app(s.uploadMedia))
 	mux.HandleFunc("GET /v1/media/{id}", app(s.getMedia))
+	mux.HandleFunc("GET /v1/events/stream", app(s.streamEvents))
+	mux.HandleFunc("POST /v1/events/{id}/ack", app(s.ackEvent))
+	mux.HandleFunc("POST /v1/events/{id}/nack", app(s.nackEvent))
 
 	return mux
 }
@@ -76,6 +88,19 @@ func (s *Server) authApp(w http.ResponseWriter, r *http.Request) (*store.App, bo
 	if !ok || !strings.HasPrefix(tok, "imc_") {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "Authorization: Bearer <imc app key> required")
 		return nil, false
+	}
+	if s.cfg.StaticToken != "" && s.cfg.StaticAppID != "" &&
+		subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.StaticToken)) == 1 {
+		a, err := s.st.GetApp(r.Context(), s.cfg.StaticAppID)
+		if err != nil {
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid API key")
+			return nil, false
+		}
+		if a.Disabled {
+			writeErr(w, http.StatusForbidden, "forbidden", "app disabled")
+			return nil, false
+		}
+		return a, true
 	}
 	a, keyID, lastUsed, err := s.st.AppByKeyHash(r.Context(), secret.HashKey(tok))
 	if err != nil {

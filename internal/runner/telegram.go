@@ -163,15 +163,14 @@ func (r *Runner) handleTelegram(ctx context.Context, cl *telegram.Client, acc *s
 	return err
 }
 
-// claimStartLink resolves "/start lnk_…" (a link from the links API) in a
-// private chat. Nil for any other message.
+// claimStartLink resolves "/start lnk_…", a pasted "https://t.me/<bot>?start=lnk_…"
+// URL, or a bare "lnk_…" token in a private chat. Nil for any other message.
 func (r *Runner) claimStartLink(ctx context.Context, acc *store.Account, chatID, chatType, text string) (*event.Link, error) {
-	rest, ok := strings.CutPrefix(text, "/start ")
-	if !ok || chatType != "dm" {
+	if chatType != "dm" {
 		return nil, nil
 	}
-	token := strings.TrimSpace(rest)
-	if !strings.HasPrefix(token, "lnk_") || len(token) > 64 {
+	token := extractStartLinkToken(text)
+	if token == "" {
 		return nil, nil
 	}
 	data, err := r.st.ClaimLink(ctx, acc.AppID, acc.ID, token, chatID)
@@ -182,6 +181,31 @@ func (r *Runner) claimStartLink(ctx context.Context, acc *store.Account, chatID,
 		return nil, err
 	}
 	return &event.Link{Token: token, Valid: true, Data: data}, nil
+}
+
+func extractStartLinkToken(text string) string {
+	t := strings.TrimSpace(text)
+	var token string
+	switch {
+	case strings.HasPrefix(t, "/start "):
+		token = strings.TrimSpace(strings.TrimPrefix(t, "/start "))
+	case strings.HasPrefix(t, "lnk_"):
+		token = t
+	case strings.Contains(t, "start=lnk_"):
+		if idx := strings.Index(t, "start=lnk_"); idx >= 0 {
+			rest := t[idx+len("start="):]
+			if cut := strings.IndexAny(rest, "& \t\r\n"); cut >= 0 {
+				rest = rest[:cut]
+			}
+			token = strings.TrimSpace(rest)
+		}
+	default:
+		return ""
+	}
+	if !strings.HasPrefix(token, "lnk_") || len(token) > 64 || strings.ContainsAny(token, " \t\r\n&?") {
+		return ""
+	}
+	return token
 }
 
 func (r *Runner) saveTelegramMedia(ctx context.Context, cl *telegram.Client, acc *store.Account, fileID, kind, filename string) (event.MediaRef, bool) {

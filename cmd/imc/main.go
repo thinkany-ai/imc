@@ -50,6 +50,8 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		err = serve()
+	case "sidecar":
+		err = sidecarCmd(os.Args[2:])
 	case "admin":
 		err = adminCmd(os.Args[2:])
 	case "app":
@@ -73,6 +75,7 @@ func usage() {
 
 Usage:
   imc serve
+  imc sidecar [--db PATH] [--secret-file PATH] [--addr 127.0.0.1:0]
   imc admin create EMAIL [--password-stdin]
   imc app create --owner EMAIL --name NAME [--webhook URL]
   imc app list

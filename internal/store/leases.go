@@ -50,6 +50,13 @@ func (s *Store) ReleaseLease(ctx context.Context, accountID, holder string) erro
 	return err
 }
 
+// ReleaseAllLeases expires every lease immediately (used on startup by the
+// single-node `imc sidecar` process so bots resume polling at once after a crash).
+func (s *Store) ReleaseAllLeases(ctx context.Context) error {
+	_, err := s.exec(ctx, `UPDATE leases SET expires_at = 0`)
+	return err
+}
+
 // FreeAccounts lists active accounts whose lease is free or expired.
 func (s *Store) FreeAccounts(ctx context.Context, limit int) ([]string, error) {
 	rows, err := s.query(ctx, `SELECT a.id FROM accounts a
